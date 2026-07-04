@@ -82,6 +82,25 @@ LABEL_WEAK = "弱电商感"
 LABEL_NONE = "无电商感"
 LABEL_RISK = "风险待排查"
 
+AUTHOR_STORE_TOKENS = {
+    "直播间", "旗舰店", "专卖店", "专营店", "官方", "严选", "优选", "甄选", "小店", "商行", "商贸", "工厂店", "店",
+}
+
+DOUYIN_ECOM_KEYWORDS = {
+    "小黄车", "购物车", "橱窗", "商品橱窗", "挂车", "挂小黄车", "上链接", "商品链接", "链接在评论区", "点击左下角",
+    "抖音商城", "抖音小店", "小店", "进直播间", "直播间同款", "同款", "到手价", "券后", "优惠券", "领券", "秒杀",
+    "限时", "包邮", "拍一发", "买一送一", "尾款", "预售", "补货", "返场", "福利价", "宠粉", "清仓", "工厂价", "源头",
+}
+
+PRICE_PATTERNS = (
+    r"[¥￥]\s*\d+(?:\.\d+)?",
+    r"\d+(?:\.\d+)?\s*元",
+    r"券后\s*\d+(?:\.\d+)?",
+    r"到手\s*\d+(?:\.\d+)?",
+    r"第二件半价",
+    r"(?<!\d)(?:9\.9|19\.9|29\.9|39\.9|49\.9|59\.9|69\.9|99\.9)(?!\d)",
+)
+
 PRODUCT_KEYWORDS = {
     "好物", "商品", "开箱", "测评", "试色", "试吃", "试用", "推荐", "种草", "安利", "平替", "入手", "自用",
     "穿搭", "上身", "显瘦", "外套", "裤子", "牛仔裤", "裙子", "汉服", "旗袍", "鞋", "鞋子", "靴", "包",
@@ -89,6 +108,10 @@ PRODUCT_KEYWORDS = {
     "护发", "洗衣液", "收纳", "家居", "家具", "厨具", "锅", "杯子", "水杯", "雨伞", "床垫", "枕头", "零食",
     "米线", "咖啡", "饮料", "饵料", "渔具", "钓椅", "鱼竿", "车品", "汽车用品", "密封胶条", "胶条", "喷雾器",
     "充电器", "耳机", "手机壳", "手机膜", "支架", "相机", "镜头", "打印机", "玩具", "宠物零食", "狗粮", "猫粮",
+    "母婴", "辅食", "奶瓶", "纸尿裤", "尿不湿", "湿巾", "婴儿车", "安全座椅", "3C", "数码", "平板", "电脑",
+    "键盘", "鼠标", "小家电", "电饭煲", "空气炸锅", "破壁机", "吹风机", "露营", "帐篷", "冲锋衣", "户外",
+    "内衣", "家居服", "睡衣", "清洁", "日化", "洗衣凝珠", "洗洁精", "防晒", "防晒霜", "香薰", "滋补", "保健",
+    "维生素", "钙片", "益生菌",
 }
 
 STRONG_INTENT_KEYWORDS = {
@@ -98,7 +121,8 @@ STRONG_INTENT_KEYWORDS = {
 
 WEAK_SIGNAL_KEYWORDS = {
     "穿搭", "ootd", "妆容", "美甲", "家居", "家居好物", "夏日穿搭", "百搭", "懒人好物", "提升幸福感好物",
-    "汉服", "旗袍", "鞋子", "包包", "首饰", "钓鱼装备", "汽车用品", "速食", "零食", "好物推荐",
+    "汉服", "旗袍", "鞋子", "包包", "首饰", "钓鱼装备", "汽车用品", "速食", "零食", "好物推荐", "母婴好物",
+    "成分党", "空瓶", "爱用物", "自用分享", "通勤", "露营装备", "收纳好物", "厨房好物", "数码好物",
 }
 
 NEGATIVE_KEYWORDS = {
@@ -106,12 +130,12 @@ NEGATIVE_KEYWORDS = {
 }
 
 NON_ECOMMERCE_KEYWORDS = {
-    "英语", "启蒙", "数学", "课堂", "学习", "教育", "科普", "知识", "新闻", "搞笑", "舞蹈", "剧情", "短剧", "电影",
-    "电视剧", "综艺", "风景", "旅行攻略", "社会热点", "育儿经验", "理念分享", "情感语录", "剪辑模板",
+    "英语", "启蒙", "数学", "课堂", "教育", "新闻", "舞蹈", "剧情", "短剧", "电影", "电视剧", "综艺", "风景",
+    "旅行攻略", "社会热点", "理念分享", "情感语录", "剪辑模板", "影视剪辑", "直播切片", "游戏解说", "明星八卦",
 }
 
 NON_ECOMMERCE_INVENTORY_KEYWORDS = {
-    "app下载", "下载", "酒店", "民宿", "景点", "门票", "课程", "培训", "到店", "探店", "线下", "服务", "装修服务",
+    "app下载", "下载", "酒店", "民宿", "景点", "门票", "课程", "培训", "到店", "探店", "团购", "线下", "服务", "装修服务",
 }
 
 RISK_OCR_KEYWORDS = {
@@ -483,6 +507,21 @@ def normalize_scored_result(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     status = str(payload.get("status") or "ok")
+    if status == "needs_review":
+        return {
+            "status": "needs_review",
+            "analysis": str(payload.get("analysis") or ""),
+            "evidence_summary": str(payload.get("evidence_summary") or ""),
+            "dimension_1_score": "",
+            "dimension_2_score": "",
+            "level": "",
+            "error": str(payload.get("error") or payload.get("review_reason") or ""),
+            "model": str(payload.get("model") or payload.get("source") or DEFAULT_EVALUATOR_SOURCE),
+            "review_reason": str(payload.get("review_reason") or payload.get("error") or ""),
+            "local_dimension_1_score": payload.get("local_dimension_1_score", ""),
+            "local_dimension_2_score": payload.get("local_dimension_2_score", ""),
+            "local_level": str(payload.get("local_level") or ""),
+        }
     if status != "ok" and not any(
         key in payload for key in ("dimension_1_score", "内容主旨与商品关联度", "dimension_2_score", "商品信息呈现效果")
     ):
@@ -803,6 +842,29 @@ def find_keyword_hits(text: str, keywords: Sequence[str]) -> List[str]:
     return hits
 
 
+def find_regex_hits(text: str, patterns: Sequence[str]) -> List[str]:
+    hits = []
+    for pattern in patterns:
+        for match in re.findall(pattern, text, flags=re.I):
+            value = match if isinstance(match, str) else "".join(match)
+            value = clean_text(value, 80)
+            if value and value not in hits:
+                hits.append(value)
+    return hits
+
+
+def find_douyin_ecom_hits(text: str) -> List[str]:
+    return find_keyword_hits(text, DOUYIN_ECOM_KEYWORDS)
+
+
+def find_price_hits(text: str) -> List[str]:
+    return find_regex_hits(text, PRICE_PATTERNS)
+
+
+def count_evidence_signals(*groups: Sequence[Any]) -> int:
+    return sum(1 for group in groups if group)
+
+
 def detect_brand_or_model(text: str) -> List[str]:
     patterns = [
         r"\b[A-Za-z]{1,8}\d{1,4}[A-Za-z0-9+-]{0,8}\b",
@@ -914,6 +976,35 @@ def risk_review_result(row: Dict[str, Any], risk_hits: Sequence[str]) -> Dict[st
     }
 
 
+def needs_review_result(
+    row: Dict[str, Any],
+    reason: str,
+    analysis: str,
+    evidence_summary: str,
+    local_score_1: Any = "",
+    local_score_2: Any = "",
+    local_level: str = "",
+) -> Dict[str, Any]:
+    return {
+        "row_number": int(row["row_number"]),
+        "content_id": str(row.get("content_id") or ""),
+        "video_url": str(row.get("video_url") or ""),
+        "updated_at": now_iso(),
+        "model": LOCAL_SCORER_SOURCE,
+        "status": "needs_review",
+        "analysis": analysis,
+        "evidence_summary": evidence_summary,
+        "dimension_1_score": "",
+        "dimension_2_score": "",
+        "level": "",
+        "error": f"review_reason: {reason}",
+        "review_reason": reason,
+        "local_dimension_1_score": local_score_1,
+        "local_dimension_2_score": local_score_2,
+        "local_level": local_level,
+    }
+
+
 def infer_text_scores(
     row: Dict[str, Any],
     combined_text: str,
@@ -929,6 +1020,10 @@ def infer_text_scores(
     negative_hits = find_keyword_hits(lowered, NEGATIVE_KEYWORDS)
     product_hits = find_keyword_hits(lowered, PRODUCT_KEYWORDS)
     strong_hits = find_keyword_hits(lowered, STRONG_INTENT_KEYWORDS)
+    if "不推荐" in lowered and "推荐" in strong_hits:
+        strong_hits.remove("推荐")
+    if "不值得买" in lowered and "值得买" in strong_hits:
+        strong_hits.remove("值得买")
     weak_hits = find_keyword_hits(lowered, WEAK_SIGNAL_KEYWORDS)
     nonecom_hits = find_keyword_hits(lowered, NON_ECOMMERCE_KEYWORDS)
     nonecom_inventory_hits = find_keyword_hits(lowered, NON_ECOMMERCE_INVENTORY_KEYWORDS)
@@ -937,12 +1032,19 @@ def infer_text_scores(
     title = clean_text(source_text.get("title"), 200)
     description = clean_text(source_text.get("description"), 300)
     suffix_source_text = " ".join(part for part in [title, description, " ".join(hashtags)] if part)
-    suffix_product_hits = infer_productish_tokens(suffix_source_text, hashtags)
+    suffix_product_hits = infer_productish_tokens(" ".join(part for part in [suffix_source_text, combined_text] if part), hashtags)
     for token in suffix_product_hits:
         if token not in product_hits:
             product_hits.append(token)
     fallback_note = "本条未取得抽帧，以下判断仅基于原视频描述/hashtag 等文本辅助证据。" if not has_frames else ""
     status_value = "ok_text_fallback" if (allow_text_fallback and not has_frames) else "ok"
+    ocr_joined = " ".join(ocr_texts)
+    douyin_hits = find_douyin_ecom_hits(combined_text)
+    price_hits = find_price_hits(combined_text)
+    ocr_douyin_hits = find_douyin_ecom_hits(ocr_joined)
+    ocr_price_hits = find_price_hits(ocr_joined)
+    positive_ecom_signal = bool(product_hits or strong_hits or douyin_hits or price_hits or brand_hits)
+    negative_override_signal = bool(strong_hits or douyin_hits or price_hits or author and any(token in author for token in AUTHOR_STORE_TOKENS))
     risk_hits = find_keyword_hits(" ".join(ocr_texts), RISK_OCR_KEYWORDS)
     if risk_hits:
         return risk_review_result(row, risk_hits)
@@ -955,10 +1057,18 @@ def infer_text_scores(
             "页面被风控拦截，当前无法稳定判断。",
         )
 
-    if negative_hits:
+    if has_frames and not clean_text(combined_text):
+        return needs_review_result(
+            row,
+            "no_text_with_frames",
+            "抽帧已准备，但表格文本、源视频文本与抽帧 OCR 均为空。本地启发式无法判断纯视频商品露出，需会话内查看关键帧。",
+            "有抽帧但无文本/OCR证据，进入关键帧补评。",
+        )
+
+    if negative_hits and not negative_override_signal:
         analysis = (
             f"抽帧已准备，但文本证据出现明显负面信号，如 {', '.join(negative_hits[:3])}。"
-            " 按规则，若作者对商品呈现明确拔草/劝退态度，不判为电商感内容。"
+            " 且没有商品、价格、挂车或正向推荐信号可抵消，因此按无电商感处理。"
         )
         if fallback_note:
             analysis = fallback_note + analysis
@@ -977,7 +1087,7 @@ def infer_text_scores(
             "error": "",
         }
 
-    if nonecom_inventory_hits and not product_hits:
+    if nonecom_inventory_hits and not (product_hits or douyin_hits or price_hits or strong_hits):
         analysis = (
             f"辅助文本更接近非电商货盘或线下服务，如 {', '.join(nonecom_inventory_hits[:3])}，"
             "而抽帧侧没有额外商品证据可抵消，因此按无电商感处理。"
@@ -1000,39 +1110,113 @@ def infer_text_scores(
         }
 
     frame_text_signal = bool(ocr_texts)
-    dimension_1_score = 0
-    if product_hits and strong_hits:
-        dimension_1_score = clamp_score(
-            82
-            + min(len(strong_hits), 3) * 3
-            + min(len(product_hits), 3) * 2
-            + (3 if author and any(token in author for token in ("直播间", "旗舰店", "好物", "严选", "店")) else 0),
-            95,
-        )
-    elif product_hits and (weak_hits or hashtags):
-        dimension_1_score = clamp_score(
-            60 + min(len(product_hits), 3) * 2 + min(len(weak_hits), 3) * 3 + (3 if hashtags else 0),
-            79,
-        )
-    elif product_hits and frame_text_signal and not nonecom_hits:
-        dimension_1_score = clamp_score(60 + min(len(product_hits), 3) * 2, 72)
-    elif nonecom_hits and not product_hits:
-        dimension_1_score = 0
+    author_store_signal = bool(author and any(token in author for token in AUTHOR_STORE_TOKENS))
+    text_context_signal = bool(title or description or hashtags or sheet_text)
+    product_count = min(len(product_hits), 5)
+    strong_count = min(len(strong_hits), 4)
+    weak_count = min(len(weak_hits), 4)
+    hashtag_count = min(len(hashtags), 4)
+    brand_count = min(len(brand_hits), 3)
+    douyin_count = min(len(douyin_hits), 4)
+    price_count = min(len(price_hits), 3)
+    raw_nonecom_penalty = min(len(nonecom_hits), 3) * 8 + min(len(nonecom_inventory_hits), 2) * 10
+    nonecom_penalty = raw_nonecom_penalty // 2 if positive_ecom_signal else raw_nonecom_penalty
+    negative_penalty = 12 if negative_hits and negative_override_signal else 0
+    evidence_signal_count = count_evidence_signals(
+        product_hits,
+        strong_hits,
+        weak_hits,
+        douyin_hits,
+        price_hits,
+        brand_hits,
+        ocr_texts,
+        hashtags,
+        [author] if author_store_signal else [],
+    )
 
+    has_recall_signal = bool(product_hits or brand_hits or weak_hits or douyin_hits or price_hits)
+    dimension_1_score = 0
     dimension_2_score = 0
-    if product_hits and (weak_hits or hashtags or frame_text_signal):
-        dimension_2_score = clamp_score(
-            60
+    if has_recall_signal:
+        dimension_1_score = (
+            24
+            + product_count * 7
+            + strong_count * 10
+            + weak_count * 6
+            + hashtag_count * 3
+            + brand_count * 3
+            + douyin_count * 9
+            + price_count * 8
             + (5 if has_frames else 0)
-            + min(len(weak_hits), 2) * 3
-            + (2 if hashtags else 0)
-            + (3 if frame_text_signal else 0),
-            79,
+            + (4 if frame_text_signal else 0)
+            + (5 if author_store_signal else 0)
+            + (3 if text_context_signal else 0)
+            - nonecom_penalty
+            - negative_penalty
         )
-    if product_hits and strong_hits and brand_hits and frame_text_signal:
-        dimension_2_score = clamp_score(82 + min(len(brand_hits), 2) * 4 + min(len(strong_hits), 2) * 3, 95)
-    if not has_frames:
-        dimension_2_score = min(dimension_2_score, 70)
+        if douyin_hits or price_hits:
+            dimension_1_score = max(dimension_1_score, 76 - min(nonecom_penalty + negative_penalty, 18))
+        if product_hits and strong_hits:
+            dimension_1_score = max(dimension_1_score, 82 - min(nonecom_penalty, 10))
+        elif product_hits and (weak_hits or hashtags):
+            dimension_1_score = max(dimension_1_score, 61 - min(nonecom_penalty, 18))
+        elif product_hits and has_frames:
+            dimension_1_score = max(dimension_1_score, 60 - min(nonecom_penalty, 18))
+        elif product_hits or brand_hits:
+            dimension_1_score = max(dimension_1_score, 48 - min(nonecom_penalty, 16))
+        elif has_frames and weak_hits:
+            dimension_1_score = max(dimension_1_score, 45 - min(nonecom_penalty, 16))
+        if (product_hits and strong_hits or douyin_hits and price_hits) and nonecom_penalty < 12:
+            dimension_1_score = max(dimension_1_score, 80)
+        dimension_1_cap = 96 if (product_hits and strong_hits or douyin_hits and price_hits) else 79 if (product_hits or weak_hits or douyin_hits or price_hits) else 69
+        dimension_1_score = clamp_score(dimension_1_score, dimension_1_cap)
+
+        dimension_2_base = 30 if has_frames else 22
+        dimension_2_score = (
+            dimension_2_base
+            + product_count * 7
+            + weak_count * 5
+            + hashtag_count * 2
+            + brand_count * 7
+            + strong_count * 3
+            + douyin_count * 8
+            + price_count * 8
+            + (9 if frame_text_signal else 0)
+            + (7 if ocr_douyin_hits else 0)
+            + (7 if ocr_price_hits else 0)
+            + (4 if text_context_signal else 0)
+            - min(nonecom_penalty, 20)
+            - negative_penalty
+        )
+        if (ocr_douyin_hits or ocr_price_hits) and (product_hits or douyin_hits or price_hits):
+            dimension_2_score = max(dimension_2_score, 82 - min(negative_penalty, 8))
+        elif product_hits and strong_hits and brand_hits and frame_text_signal:
+            dimension_2_score = max(dimension_2_score, 82)
+        elif product_hits and has_frames and (weak_hits or hashtags or frame_text_signal):
+            dimension_2_score = max(dimension_2_score, 61 - min(nonecom_penalty, 16))
+        elif product_hits and has_frames:
+            dimension_2_score = max(dimension_2_score, 62 - min(nonecom_penalty, 16))
+        elif has_frames and (weak_hits or brand_hits):
+            dimension_2_score = max(dimension_2_score, 50 - min(nonecom_penalty, 16))
+        elif product_hits:
+            dimension_2_score = max(dimension_2_score, 45 - min(nonecom_penalty, 16))
+        if (ocr_douyin_hits or ocr_price_hits) and (product_hits or douyin_hits or price_hits):
+            dimension_2_cap = 95
+        elif product_hits and strong_hits and brand_hits and frame_text_signal:
+            dimension_2_cap = 95
+        elif product_hits and strong_hits:
+            dimension_2_cap = 78
+        elif product_hits and (weak_hits or hashtags):
+            dimension_2_cap = 76
+        elif product_hits:
+            dimension_2_cap = 72
+        elif has_frames and (weak_hits or brand_hits):
+            dimension_2_cap = 65
+        else:
+            dimension_2_cap = 59
+        if not has_frames:
+            dimension_2_cap = min(dimension_2_cap, 70)
+        dimension_2_score = clamp_score(dimension_2_score, dimension_2_cap)
 
     if dimension_1_score == 0 and dimension_2_score == 0 and not product_hits and not brand_hits:
         analysis = (
@@ -1062,6 +1246,39 @@ def infer_text_scores(
         }
 
     level = compute_final_level(dimension_1_score, dimension_2_score)
+    review_reasons = []
+    if negative_hits and negative_override_signal:
+        review_reasons.append("negative_and_positive_signals")
+    if evidence_signal_count <= 2 and (
+        50 <= dimension_1_score <= 65 or 50 <= dimension_2_score <= 65
+    ):
+        review_reasons.append("borderline_low_evidence")
+    if status_value == "ok_text_fallback" and evidence_signal_count <= 2:
+        review_reasons.append("weak_text_fallback")
+    if review_reasons:
+        reason = ",".join(review_reasons)
+        return needs_review_result(
+            row,
+            reason,
+            (
+                "本地评分命中边界复核条件，需会话内查看关键帧或补充证据后再写正式分。"
+                f" 初步分为 {dimension_1_score}/{dimension_2_score}，初步层级为 {level}。"
+            ),
+            "；".join(
+                part
+                for part in [
+                    f"商品词：{', '.join(product_hits[:3])}" if product_hits else "",
+                    f"抖音电商信号：{', '.join(douyin_hits[:3])}" if douyin_hits else "",
+                    f"价格信号：{', '.join(price_hits[:3])}" if price_hits else "",
+                    f"负面信号：{', '.join(negative_hits[:3])}" if negative_hits else "",
+                ]
+                if part
+            )
+            or "低证据边界样本。",
+            dimension_1_score,
+            dimension_2_score,
+            level,
+        )
     evidence_parts = []
     if title:
         evidence_parts.append(f"标题/描述指向“{title[:30]}”")
@@ -1074,15 +1291,19 @@ def infer_text_scores(
     elif weak_hits or hashtags:
         combined_tags = weak_hits[:2] + hashtags[:2]
         evidence_parts.append(f"弱分享信号：{', '.join(combined_tags[:4])}")
+    if douyin_hits:
+        evidence_parts.append(f"抖音电商信号：{', '.join(douyin_hits[:3])}")
+    if price_hits:
+        evidence_parts.append(f"价格信号：{', '.join(price_hits[:3])}")
     if brand_hits:
         evidence_parts.append(f"品牌/型号线索：{', '.join(brand_hits[:3])}")
-    if author and any(token in author for token in ("直播间", "旗舰店", "好物", "严选", "店")):
+    if author_store_signal:
         evidence_parts.append(f"作者名含店铺/带货线索：{author}")
     if ocr_texts:
         evidence_parts.append("抽帧 OCR 已提供辅助字幕/画面文字")
 
     analysis = (
-        "本地评分以抽帧存在为前提，结合原视频描述、hashtag 与抽帧 OCR 做保守判定。"
+        "本地评分以召回可疑电商感为优先，结合抽帧存在、原视频描述、hashtag 与抽帧 OCR 做线性加权。"
         f" 内容主旨评分为 {dimension_1_score}，商品信息呈现评分为 {dimension_2_score}。"
     )
     if fallback_note:
@@ -1091,6 +1312,8 @@ def infer_text_scores(
         analysis += " 文本中出现较明确的品牌/型号线索，且抽帧 OCR 有对应文字，故商品信息呈现按强处理。"
     elif score_to_band(dimension_2_score) == 1:
         analysis += " 当前更像清晰露出加弱分享信号，尚不足以稳定确认品牌/型号强信息。"
+    elif product_hits and has_frames:
+        analysis += " 画面证据存在且识别到商品/品类线索，但文本分享信息偏弱，因此保留低分召回而不直接归零。"
     else:
         analysis += " 当前没有足够证据确认商品被清晰主动展示。"
 
@@ -1160,11 +1383,14 @@ def score_local_evidence(args: argparse.Namespace) -> Dict[str, Any]:
     rows = read_jsonl(evidence_path)
     results = [score_evidence_row(row, args) for row in rows]
     write_jsonl(default_results_path(args), results)
+    review_queue = write_review_queue(default_review_queue_path(args), rows, results)
     return {
         "mode": "score_local",
         "evidence_jsonl": str(evidence_path),
         "results_jsonl": str(default_results_path(args)),
+        "review_queue_jsonl": str(default_review_queue_path(args)),
         "scored_rows": len(results),
+        "needs_review_rows": len(review_queue),
         "status_counts": count_statuses(results),
     }
 
@@ -1232,12 +1458,82 @@ def download_video(url: str, work_dir: Path, timeout: int) -> Path:
     return output
 
 
+def probe_video_duration(video_path: Path) -> Optional[float]:
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(video_path),
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        duration = float(proc.stdout.strip())
+    except ValueError:
+        return None
+    return duration if duration > 0 else None
+
+
+def uniform_sample_times(duration: float, max_frames: int) -> List[float]:
+    count = max(1, int(max_frames))
+    if duration < count:
+        count = max(1, int(duration))
+    upper_bound = max(0.0, duration - 0.05)
+    return [min(upper_bound, max(0.0, (index + 0.5) * duration / count)) for index in range(count)]
+
+
+def extract_uniform_frames(video_path: Path, frame_dir: Path, max_frames: int, duration: float) -> List[Path]:
+    frames = []
+    for index, timestamp in enumerate(uniform_sample_times(duration, max_frames), start=1):
+        output = frame_dir / f"frame_{index:03d}.jpg"
+        proc = subprocess.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-ss",
+                f"{timestamp:.3f}",
+                "-i",
+                str(video_path),
+                "-frames:v",
+                "1",
+                "-vf",
+                "scale='min(768,iw)':-2",
+                str(output),
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode == 0 and output.exists() and output.stat().st_size > 0:
+            frames.append(output)
+    return frames[:max_frames]
+
+
 def extract_frames(video_path: Path, work_dir: Path, max_frames: int) -> List[Path]:
     frame_dir = work_dir / "frames" / video_path.stem
     frame_dir.mkdir(parents=True, exist_ok=True)
     existing = sorted(frame_dir.glob("frame_*.jpg"))
     if existing:
         return existing[:max_frames]
+    duration = probe_video_duration(video_path)
+    if duration:
+        frames = extract_uniform_frames(video_path, frame_dir, max_frames, duration)
+        if frames:
+            return frames[:max_frames]
     pattern = frame_dir / "frame_%03d.jpg"
     proc = subprocess.run(
         [
@@ -1330,6 +1626,95 @@ def default_results_path(args: argparse.Namespace) -> Path:
     if args.results_jsonl:
         return Path(args.results_jsonl)
     return Path(args.work_dir) / "results" / "results.jsonl"
+
+
+def default_review_queue_path(args: argparse.Namespace) -> Path:
+    if getattr(args, "review_queue_jsonl", ""):
+        return Path(args.review_queue_jsonl)
+    return default_results_path(args).with_name("review_queue.jsonl")
+
+
+def select_key_frame_paths(frame_paths: Sequence[str], limit: int = 4) -> List[str]:
+    paths = [str(path) for path in frame_paths if str(path)]
+    if len(paths) <= limit:
+        return paths
+    indexes = []
+    for index in range(limit):
+        selected = round(index * (len(paths) - 1) / (limit - 1))
+        if selected not in indexes:
+            indexes.append(selected)
+    return [paths[index] for index in indexes][:limit]
+
+
+def build_review_queue_item(evidence_row: Dict[str, Any], result: Dict[str, Any]) -> Dict[str, Any]:
+    compact_text = clean_text(flatten_text_evidence(evidence_row), 200)
+    return {
+        "row_number": int(evidence_row["row_number"]),
+        "content_id": str(evidence_row.get("content_id") or ""),
+        "video_url": str(evidence_row.get("video_url") or ""),
+        "key_frame_paths": select_key_frame_paths(evidence_row.get("frame_paths") or [], 4),
+        "text_evidence": compact_text,
+        "review_reason": str(result.get("review_reason") or result.get("error") or ""),
+        "local_dimension_1_score": result.get("local_dimension_1_score", ""),
+        "local_dimension_2_score": result.get("local_dimension_2_score", ""),
+        "local_level": result.get("local_level", ""),
+        "evidence_summary": str(result.get("evidence_summary") or ""),
+    }
+
+
+def write_review_queue(path: Path, evidence_rows: Sequence[Dict[str, Any]], results: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    evidence_by_row = {int(row["row_number"]): row for row in evidence_rows}
+    queue = []
+    for result in results:
+        if result.get("status") != "needs_review":
+            continue
+        row_number = int(result["row_number"])
+        evidence_row = evidence_by_row.get(row_number, result)
+        queue.append(build_review_queue_item(evidence_row, result))
+    write_jsonl(path, queue)
+    return queue
+
+
+def merge_session_results(args: argparse.Namespace) -> Dict[str, Any]:
+    results_path = default_results_path(args)
+    session_path = Path(args.merge_session_results)
+    if not results_path.exists():
+        raise PipelineError(f"Missing results JSONL: {results_path}")
+    if not session_path.exists():
+        raise PipelineError(f"Missing session results JSONL: {session_path}")
+
+    existing_rows = read_jsonl(results_path)
+    merged_by_row = {int(row["row_number"]): dict(row) for row in existing_rows}
+    session_rows = read_jsonl(session_path)
+    merged_count = 0
+    for payload in session_rows:
+        if "row_number" not in payload:
+            raise PipelineError("Session result is missing row_number.")
+        row_number = int(payload["row_number"])
+        normalized = normalize_scored_result(payload)
+        if normalized.get("status") == "needs_review":
+            raise PipelineError(f"Session result for row {row_number} still has needs_review status.")
+        previous = merged_by_row.get(row_number, {})
+        normalized.update(
+            {
+                "row_number": row_number,
+                "content_id": str(payload.get("content_id") or previous.get("content_id") or ""),
+                "video_url": str(payload.get("video_url") or previous.get("video_url") or ""),
+                "updated_at": str(payload.get("updated_at") or now_iso()),
+            }
+        )
+        merged_by_row[row_number] = normalized
+        merged_count += 1
+
+    merged_rows = [merged_by_row[row_number] for row_number in sorted(merged_by_row)]
+    write_jsonl(results_path, merged_rows)
+    return {
+        "mode": "merge_session_results",
+        "results_jsonl": str(results_path),
+        "session_jsonl": str(session_path),
+        "merged_rows": merged_count,
+        "status_counts": count_statuses(merged_rows),
+    }
 
 
 def prepare_evidence(
@@ -1496,9 +1881,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--browser-cookies", default="", help="Browser profile name for yt-dlp --cookies-from-browser, such as chrome.")
     parser.add_argument("--evidence-jsonl", default="", help="Output evidence JSONL path.")
     parser.add_argument("--results-jsonl", default="", help="Input scored results JSONL path for --write.")
+    parser.add_argument("--review-queue-jsonl", default="", help="Output needs_review queue JSONL path for --score-local.")
+    parser.add_argument("--merge-session-results", default="", help="Merge session-scored JSONL into --results-jsonl by row_number.")
     parser.add_argument("--ocr-frames", action="store_true", help="Use local tesseract OCR on a few sampled frames during --score-local.")
     parser.add_argument("--ocr-lang", default="chi_sim+eng", help="Tesseract OCR languages.")
-    parser.add_argument("--ocr-max-frames", type=int, default=3, help="Maximum frame images to OCR per video.")
+    parser.add_argument("--ocr-max-frames", type=int, default=8, help="Maximum frame images to OCR per video.")
     parser.add_argument("--text-fallback", action="store_true", help="Allow metadata-only scoring when frames cannot be downloaded.")
     parser.add_argument("--sleep-seconds", type=float, default=0, help="Delay between media operations.")
     parser.add_argument("--input-json", default="", help="Local fixture JSON with a values array.")
@@ -1509,6 +1896,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    if args.merge_session_results:
+        try:
+            summary = merge_session_results(args)
+        except Exception as exc:  # noqa: BLE001 - command should return readable failure
+            print(f"ERROR: {safe_error(str(exc))}", file=sys.stderr)
+            return 1
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
     if args.score_local:
         try:
             summary = score_local_evidence(args)

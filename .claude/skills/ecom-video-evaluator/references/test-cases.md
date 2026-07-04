@@ -30,6 +30,15 @@ Use these cases to test skill behavior and model prompts. They are not a replace
 | 24 | Local scoring result says level `弱电商感` with dimension scores `80` and `0` | script recomputes level to `强电商感` |
 | 25 | OCR clearly contains vulgar, pornographic, gambling, drug, weapon, or other prohibited-goods signals | `风险待排查`, both dimensions `-1`, `评估状态=risk_review` |
 | 26 | Only title/description/hashtags contain risk words, but frame/OCR does not | do not use `-1`; continue normal ecommerce scoring |
+| 27 | Product/category is visible or consistently implied, but captions and hashtags are weak | keep non-zero recall scores; do not collapse to `0,0` |
+| 28 | Product appears after the first 8 seconds but within the first 20 seconds | default evidence extraction should include frames from that window |
+| 29 | Similar ecommerce rows contain different amounts of product, OCR, hashtag, brand/model, and author signals | scores should spread across several values rather than only `0`, `60`, `79`, `80`, or `82` |
+| 30 | `避雷` content also recommends a `平替` or replacement product | do not force `0,0`; mark `needs_review` or keep non-zero ecommerce intent |
+| 31 | OCR or text contains 小黄车/橱窗/到手价/券后/优惠券/9.9 style price | strong ecommerce signal, often `强电商感` when product evidence exists |
+| 32 | Frames exist but sheet/source text and OCR are empty | `needs_review` with blank scores and a `review_queue.jsonl` item, not `0,0` |
+| 33 | Skincare ingredient explanation names and shows a specific product | ecommerce candidate; do not suppress only because it is educational or theory-like |
+| 34 | Live clip, film/TV repost, game commentary, or celebrity gossip without product sharing | `无电商感`, dimensions under `60` |
+| 35 | Group-buying, store visit, attraction ticket, hotel, or local-service promotion | `无电商感` unless evidence clearly shifts to sellable shelf goods |
 
 Prompt regression should verify that:
 
@@ -40,3 +49,6 @@ Prompt regression should verify that:
 - Negative, non-ecommerce, and plot-disconnected cases are forced under `60`.
 - Risk `-1` is triggered only from frame/OCR evidence, not source text alone.
 - Missing evidence produces status, not invented analysis.
+- Recall-oriented scoring keeps product-visible weak-text cases as low or medium candidates.
+- Local scoring should use the full percentage scale with evidence-weighted variation.
+- Borderline local results generate a review queue and should be merged after session review before writeback.

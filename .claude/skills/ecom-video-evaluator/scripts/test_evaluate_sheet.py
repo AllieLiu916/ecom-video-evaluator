@@ -60,9 +60,11 @@ def make_args(**overrides):
         "browser_cookies": "",
         "evidence_jsonl": "",
         "results_jsonl": "",
+        "review_queue_jsonl": "",
+        "merge_session_results": "",
         "ocr_frames": False,
         "ocr_lang": "chi_sim+eng",
-        "ocr_max_frames": 3,
+        "ocr_max_frames": 8,
         "text_fallback": False,
         "sleep_seconds": 0,
         "input_json": "",
@@ -105,6 +107,11 @@ class SkillStructureTests(unittest.TestCase):
         content = (SKILL_DIR / "agents" / "openai.yaml").read_text(encoding="utf-8")
         self.assertIn('display_name: "ecom-video-evaluator"', content)
         self.assertIn("$ecom-video-evaluator", content)
+
+    def test_parser_defaults_use_eight_uniform_frames_and_more_ocr(self):
+        args = evaluate_sheet.build_arg_parser().parse_args([])
+        self.assertEqual(args.max_frames, 8)
+        self.assertEqual(args.ocr_max_frames, 8)
 
 
 class ColumnAndUrlTests(unittest.TestCase):
@@ -620,6 +627,262 @@ class PipelineTests(unittest.TestCase):
             parsed = evaluate_sheet.score_evidence_row(evidence, args)
         self.assertNotEqual(parsed["status"], "risk_review")
         self.assertNotEqual(parsed["dimension_1_score"], -1)
+
+    def test_score_local_visible_product_weak_text_needs_review(self):
+        evidence = {
+            "row_number": 108,
+            "content_id": "7",
+            "video_url": "https://www.douyin.com/video/7",
+            "sheet_text_evidence": {},
+            "source_text_evidence": {"title": "今日水杯上桌", "description": "日常记录"},
+            "frame_paths": ["/tmp/frame_001.jpg"],
+            "status": "evidence_ready",
+            "error": "",
+        }
+        parsed = evaluate_sheet.score_evidence_row(evidence, make_args())
+        self.assertEqual(parsed["status"], "needs_review")
+        self.assertEqual(parsed["dimension_1_score"], "")
+        self.assertEqual(parsed["dimension_2_score"], "")
+        self.assertGreater(parsed["local_dimension_1_score"], 0)
+        self.assertGreater(parsed["local_dimension_2_score"], 0)
+
+    def test_score_local_pure_non_ecommerce_without_product_stays_none(self):
+        evidence = {
+            "row_number": 109,
+            "content_id": "8",
+            "video_url": "https://www.douyin.com/video/8",
+            "sheet_text_evidence": {},
+            "source_text_evidence": {"title": "英语启蒙课堂", "description": "学习方法分享 #教育"},
+            "frame_paths": ["/tmp/frame_001.jpg"],
+            "status": "evidence_ready",
+            "error": "",
+        }
+        parsed = evaluate_sheet.score_evidence_row(evidence, make_args())
+        self.assertEqual(parsed["status"], "ok")
+        self.assertEqual(parsed["dimension_1_score"], 0)
+        self.assertEqual(parsed["dimension_2_score"], 0)
+        self.assertEqual(parsed["level"], "无电商感")
+
+    def test_score_local_text_fallback_presentation_cap(self):
+        evidence = {
+            "row_number": 110,
+            "content_id": "9",
+            "video_url": "https://www.douyin.com/video/9",
+            "source_text_evidence": {
+                "title": "好物推荐 保温杯开箱",
+                "description": "保温杯值得买 #保温杯 #好物推荐",
+                "hashtags": ["保温杯", "好物推荐"],
+            },
+            "frame_paths": [],
+            "status": "download_failed",
+            "error": "download_failed: blocked",
+        }
+        parsed = evaluate_sheet.score_evidence_row(evidence, make_args(text_fallback=True))
+        self.assertEqual(parsed["status"], "ok_text_fallback")
+        self.assertLessEqual(parsed["dimension_2_score"], 70)
+        self.assertEqual(parsed["level"], "强电商感")
+
+    def test_score_local_linear_distribution_uses_varied_scores(self):
+        rows = [
+            {
+                "row_number": 111,
+                "content_id": "10",
+                "video_url": "https://www.douyin.com/video/10",
+                "source_text_evidence": {"title": "今日水杯上桌", "description": "水杯家居好物 #水杯 #家居好物", "hashtags": ["水杯", "家居好物"]},
+                "frame_paths": ["/tmp/frame_001.jpg"],
+                "status": "evidence_ready",
+                "error": "",
+            },
+            {
+                "row_number": 112,
+                "content_id": "11",
+                "video_url": "https://www.douyin.com/video/11",
+                "source_text_evidence": {"title": "夏日鞋子搭配", "description": "通勤鞋子 #鞋子 #穿搭", "hashtags": ["鞋子", "穿搭"]},
+                "frame_paths": ["/tmp/frame_001.jpg"],
+                "status": "evidence_ready",
+                "error": "",
+            },
+            {
+                "row_number": 113,
+                "content_id": "12",
+                "video_url": "https://www.douyin.com/video/12",
+                "source_text_evidence": {
+                    "title": "好物推荐 冲锋衣上身分享",
+                    "description": "这件冲锋衣真的值得买 #冲锋衣 #好物推荐",
+                    "hashtags": ["冲锋衣", "好物推荐"],
+                    "author": "穿搭好物直播间",
+                },
+                "frame_paths": ["/tmp/frame_001.jpg"],
+                "status": "evidence_ready",
+                "error": "",
+            },
+            {
+                "row_number": 114,
+                "content_id": "13",
+                "video_url": "https://www.douyin.com/video/13",
+                "source_text_evidence": {
+                    "title": "智界R7 车品测评",
+                    "description": "智界R7 车品测评 #智界R7 #汽车用品",
+                    "hashtags": ["智界R7", "汽车用品"],
+                },
+                "frame_paths": ["/tmp/frame_001.jpg"],
+                "status": "evidence_ready",
+                "error": "",
+            },
+        ]
+        args = make_args()
+        scored = [evaluate_sheet.score_evidence_row(row, args) for row in rows]
+        score_pairs = {(item["dimension_1_score"], item["dimension_2_score"]) for item in scored}
+        all_scores = {score for item in scored for score in (item["dimension_1_score"], item["dimension_2_score"])}
+        old_fixed_points = {0, 60, 79, 80, 82}
+        self.assertGreaterEqual(len(score_pairs), 4)
+        self.assertGreaterEqual(len(all_scores - old_fixed_points), 4)
+
+    def test_score_local_ocr_price_and_cart_signal_can_be_strong(self):
+        evidence = {
+            "row_number": 115,
+            "content_id": "14",
+            "video_url": "https://www.douyin.com/video/14",
+            "sheet_text_evidence": {},
+            "source_text_evidence": {"title": "防晒霜实测", "description": "夏天通勤防晒霜"},
+            "frame_paths": ["/tmp/frame_001.jpg"],
+            "status": "evidence_ready",
+            "error": "",
+        }
+        args = make_args(ocr_frames=True)
+        with mock.patch.object(evaluate_sheet.shutil, "which", return_value="/opt/homebrew/bin/tesseract"), mock.patch.object(
+            evaluate_sheet, "run_tesseract", return_value="小黄车 到手价19.9"
+        ):
+            parsed = evaluate_sheet.score_evidence_row(evidence, args)
+        self.assertEqual(parsed["status"], "ok")
+        self.assertGreaterEqual(parsed["dimension_1_score"], 80)
+        self.assertGreaterEqual(parsed["dimension_2_score"], 80)
+        self.assertEqual(parsed["level"], "强电商感")
+
+    def test_score_local_negative_with_strong_signal_needs_review_not_zero(self):
+        evidence = {
+            "row_number": 116,
+            "content_id": "15",
+            "video_url": "https://www.douyin.com/video/15",
+            "sheet_text_evidence": {},
+            "source_text_evidence": {
+                "title": "面膜避雷后平替推荐",
+                "description": "这款面膜踩雷，但平替精华更值得买 #平替 #推荐",
+                "hashtags": ["平替", "推荐"],
+            },
+            "frame_paths": ["/tmp/frame_001.jpg"],
+            "status": "evidence_ready",
+            "error": "",
+        }
+        parsed = evaluate_sheet.score_evidence_row(evidence, make_args())
+        self.assertEqual(parsed["status"], "needs_review")
+        self.assertIn("negative_and_positive_signals", parsed["review_reason"])
+        self.assertNotEqual((parsed["local_dimension_1_score"], parsed["local_dimension_2_score"]), (0, 0))
+
+    def test_score_local_generic_nonecommerce_with_product_is_not_collapsed(self):
+        evidence = {
+            "row_number": 117,
+            "content_id": "16",
+            "video_url": "https://www.douyin.com/video/16",
+            "sheet_text_evidence": {},
+            "source_text_evidence": {
+                "title": "母婴教育 奶瓶推荐",
+                "description": "新手妈妈自用奶瓶推荐 #母婴好物 #奶瓶",
+                "hashtags": ["母婴好物", "奶瓶"],
+            },
+            "frame_paths": ["/tmp/frame_001.jpg"],
+            "status": "evidence_ready",
+            "error": "",
+        }
+        parsed = evaluate_sheet.score_evidence_row(evidence, make_args())
+        self.assertEqual(parsed["status"], "ok")
+        self.assertGreaterEqual(parsed["dimension_1_score"], 60)
+        self.assertGreaterEqual(parsed["dimension_2_score"], 60)
+
+    def test_score_local_no_text_with_frames_generates_review_queue(self):
+        evidence_path = Path(tempfile.mkdtemp(prefix="ecom-video-evaluator-evidence-")) / "evidence.jsonl"
+        result_path = evidence_path.parent / "results.jsonl"
+        queue_path = evidence_path.parent / "review_queue.jsonl"
+        evaluate_sheet.write_jsonl(
+            evidence_path,
+            [
+                {
+                    "row_number": 118,
+                    "content_id": "17",
+                    "video_url": "https://www.douyin.com/video/17",
+                    "sheet_text_evidence": {},
+                    "source_text_evidence": {},
+                    "frame_paths": [f"/tmp/frame_{index:03d}.jpg" for index in range(1, 7)],
+                    "status": "evidence_ready",
+                    "error": "",
+                }
+            ],
+        )
+        args = make_args(
+            score_local=True,
+            evidence_jsonl=str(evidence_path),
+            results_jsonl=str(result_path),
+            review_queue_jsonl=str(queue_path),
+        )
+        summary = evaluate_sheet.score_local_evidence(args)
+        rows = evaluate_sheet.read_jsonl(result_path)
+        queue = evaluate_sheet.read_jsonl(queue_path)
+        self.assertEqual(summary["needs_review_rows"], 1)
+        self.assertEqual(rows[0]["status"], "needs_review")
+        self.assertEqual(rows[0]["dimension_1_score"], "")
+        self.assertEqual(rows[0]["dimension_2_score"], "")
+        self.assertLessEqual(len(queue[0]["key_frame_paths"]), 4)
+        self.assertEqual(queue[0]["row_number"], 118)
+
+    def test_merge_session_results_overrides_needs_review_row(self):
+        temp_dir = Path(tempfile.mkdtemp(prefix="ecom-video-evaluator-merge-"))
+        results_path = temp_dir / "results.jsonl"
+        session_path = temp_dir / "session.jsonl"
+        evaluate_sheet.write_jsonl(
+            results_path,
+            [
+                {
+                    "row_number": 119,
+                    "content_id": "18",
+                    "video_url": "https://www.douyin.com/video/18",
+                    "status": "needs_review",
+                    "analysis": "待复核",
+                    "evidence_summary": "有抽帧无文本",
+                    "dimension_1_score": "",
+                    "dimension_2_score": "",
+                    "level": "",
+                }
+            ],
+        )
+        evaluate_sheet.write_jsonl(
+            session_path,
+            [
+                {
+                    "row_number": 119,
+                    "analysis": "会话查看关键帧后确认商品展示。",
+                    "dimension_1_score": 72,
+                    "dimension_2_score": 68,
+                    "level": "弱电商感",
+                    "evidence_summary": "关键帧显示商品主体。",
+                    "source": "unit-test-session",
+                }
+            ],
+        )
+        summary = evaluate_sheet.merge_session_results(
+            make_args(results_jsonl=str(results_path), merge_session_results=str(session_path))
+        )
+        merged = evaluate_sheet.read_jsonl(results_path)
+        normalized = evaluate_sheet.load_scored_results(results_path)
+        self.assertEqual(summary["merged_rows"], 1)
+        self.assertEqual(merged[0]["status"], "ok")
+        self.assertEqual(merged[0]["dimension_1_score"], 72)
+        self.assertEqual(evaluate_sheet.row_result_values(normalized[0])[:4], ["弱电商感", 72, 68, "弱电商感"])
+
+    def test_uniform_sample_times_cover_full_duration(self):
+        times = evaluate_sheet.uniform_sample_times(80.0, 8)
+        self.assertEqual(len(times), 8)
+        self.assertGreater(times[0], 0)
+        self.assertGreater(times[-1], 70)
 
 
 if __name__ == "__main__":

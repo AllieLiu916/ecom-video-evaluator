@@ -73,7 +73,7 @@ Column values:
 
 - `电商感评估-AI评估结论` and `电商感层级`: `强电商感`, `弱电商感`, `无电商感`, or `风险待排查`.
 - `内容主旨与商品关联度` and `商品信息呈现效果`: integer `0-100`, or `-1` only for risk review.
-- `评估状态`: `ok`, `ok_text_fallback`, `risk_review`, or explicit failure statuses.
+- `评估状态`: `ok`, `ok_text_fallback`, `needs_review`, `risk_review`, or explicit failure statuses.
 
 ## Write Flow
 
@@ -88,8 +88,14 @@ Column values:
 python3 scripts/evaluate_sheet.py --score-local --evidence-jsonl "<evidence.jsonl>" --results-jsonl "<results.jsonl>" --ocr-frames --text-fallback
 ```
 
-- The local scorer is conservative: frames have highest priority; source description and hashtags only supplement the judgment; OCR is optional and can strengthen brand/model or subtitle evidence. If OCR clearly hits vulgar, pornographic, prohibited-goods, or other risk signals, write `评估状态=risk_review`, both dimension scores as `-1`, and the label as `风险待排查`.
+- The local scorer prioritizes recall. High-confidence rows receive scores; borderline rows write `评估状态=needs_review` with blank score/level cells and a review reason in the existing analysis/error fields. If OCR clearly hits vulgar, pornographic, prohibited-goods, or other risk signals, write `评估状态=risk_review`, both dimension scores as `-1`, and the label as `风险待排查`.
 - If downloads fail but metadata is available, `--text-fallback` can still write a bounded result. These rows should be visible in the sheet via `评估状态=ok_text_fallback`.
+- If `review_queue.jsonl` is created, review queued rows in-session and merge the reviewed JSONL before writeback:
+
+```bash
+python3 scripts/evaluate_sheet.py --results-jsonl "<results.jsonl>" --merge-session-results "<session.jsonl>"
+```
+
 - Ask the user to confirm the target URL, sheet id, row scope, and intended result columns.
 - Only after confirmation, run with `--write --results-jsonl <path>`.
 - Write headers first, then write result rows in batches.

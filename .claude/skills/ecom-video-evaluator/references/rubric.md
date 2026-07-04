@@ -9,6 +9,7 @@ Use this rubric to evaluate video content for "电商感" from local evidence pa
 3. Treat sampled frames and OCR as primary evidence for whether a product is actually present. Treat title, description, hashtags, and sheet text as secondary evidence for intent.
 4. Do not upgrade entertainment, plot, scenery, offline-service, or casual life-record content only because it contains product words or broad hashtags.
 5. If evidence is severely missing or frames are too unclear to judge, return `无明确评分结果`.
+6. Prefer recall for plausible ecommerce content: when a sellable product or product category is visible or consistently implied but text is weak, keep a low-to-mid score instead of collapsing directly to zero.
 
 ## Risk Gate
 
@@ -29,6 +30,16 @@ If sampled frames or OCR clearly show vulgar, sexual, pornographic, prohibited, 
 ```
 
 Risk `-1` must be based on frame/OCR evidence. Do not return `-1` from title, description, hashtags, or sheet text alone.
+
+## Douyin Ecommerce Signals
+
+Treat these as strong ecommerce clues when they appear in frames, OCR, speech/subtitles, source title, description, or hashtags:
+
+- Shopping-entry signals: 小黄车, 购物车, 橱窗, 挂车, 上链接, 商品链接, 点击左下角, 抖音商城, 抖音小店.
+- Price/promo signals: `¥`/`￥`, `元`, 到手价, 券后, 优惠券, 秒杀, 限时, 包邮, 买一送一, 9.9/19.9 style promo prices.
+- Store/live commerce signals: 直播间同款, 进直播间, 旗舰店, 专卖店, 官方, 严选, 工厂店, 补货, 返场, 福利价, 清仓.
+
+Local-life and service inventory such as 团购, 探店, 到店, 景点门票, 酒店, 民宿, 课程, or offline services should stay below ecommerce labels unless the evidence clearly shifts to sellable shelf goods rather than a local service.
 
 ## Score Bands
 
@@ -54,6 +65,7 @@ Typical evidence:
 - Product review, good-item sharing, recommendation, unboxing, trial, try-on, usage experience, or shopping list.
 - Tutorial content such as makeup, cooking, storage, photography, outfit, or home use where the product is actively introduced or demonstrated.
 - Vlog or record content that continuously shows products and clearly shares or recommends at least some of them, even without brand names.
+- Clear Douyin shopping-entry, price, coupon, store, or live-commerce signals.
 
 ### 60-79: Weak
 
@@ -64,6 +76,8 @@ Typical evidence:
 - Outfit, makeup, home, food, accessory, toy, pet supply, fishing gear, or similar content where products are clear and the creator is sharing style, category, effect, or usage.
 - Product is not directly sold and there is no price/link/purchase instruction, but the video intent is still to share the item or consumption choice.
 - Hashtags or captions support product-sharing intent and are consistent with visible product evidence.
+- Product or category evidence is present but the text is weak; give a lower weak score when the product appears intentionally shown, rather than treating it as no ecommerce signal.
+- Negative wording such as 避雷/吐槽 can still be ecommerce intent if the creator recommends a replacement, 平替, coupon, shopping link, or alternative product.
 
 ### 0-59: None
 
@@ -75,6 +89,7 @@ Typical cases:
 - Offline-only stores, hotels, travel projects, courses, services, apps, or non-ecommerce inventory are the main subject.
 - Product appears only as background, prop, ingredient, or passive carrier with no sharing intent.
 - The creator expresses a clearly negative attitude toward the appearing product, brand, or store.
+- Scores in the upper part of this range may be used for recall candidates where product evidence exists but intent or presentation is still too weak for a weak ecommerce label.
 
 ## Dimension 2: 商品信息呈现效果
 
@@ -99,6 +114,7 @@ Typical evidence:
 - Product is clearly visible and not accidental, but lacks detailed brand/model/store information.
 - Style/category/effect tags, captions, or OCR provide weak product context.
 - The product can be recognized as part of a sharing scene, but the video does not provide enough detail for strong presentation.
+- If the product is visible and only weakly described, keep a low-to-mid presentation score instead of returning zero.
 
 ### 0-59: None
 
@@ -109,6 +125,25 @@ Typical cases:
 - Product is too brief, too small, too blurred, only background, or under about 20 percent of the visible content.
 - Product can be inferred from context but is not actively shown.
 - Text mentions a product but frames do not support product presence.
+
+## Score Calibration
+
+Use the full 0-100 range rather than a few fixed points. Start from the amount and quality of evidence, then adjust linearly:
+
+- Add weight for product/category terms, strong recommendation words, weak sharing scenes, hashtags, OCR/subtitles, brand/model clues, repeated or close-up presentation, and shop-like author signals.
+- Reduce weight for theory-only, plot, scenery, offline-service, or broad life-record signals when product intent is not dominant.
+- Keep clear negative anti-recommendation, non-ecommerce inventory, and severe evidence gaps below `60`.
+- For recall-oriented weak cases, product-visible but text-weak videos usually belong around `45-69` for Dimension 1 and `50-74` for Dimension 2 depending on how much evidence is present.
+
+## Needs Review
+
+Use `needs_review` when local evidence is too likely to create a false negative or false positive:
+
+- Frames exist but text and OCR are empty, especially for pure visual product videos.
+- A local score is borderline, evidence is sparse, or text fallback is weak.
+- Negative words coexist with positive ecommerce signals, such as 避雷 plus 平替推荐.
+
+For session review, inspect at most 4 key frames per video first. Request more frames only when those key frames are still insufficient. Keep one review turn to at most 30 rows; if more remain, report the remaining count before continuing.
 
 ## Final Label
 
