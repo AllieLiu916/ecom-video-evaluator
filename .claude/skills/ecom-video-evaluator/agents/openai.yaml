@@ -1,0 +1,7 @@
+interface:
+  display_name: "ecom-video-evaluator"
+  short_description: "Prepare evidence and write ecommerce scores for videos"
+  default_prompt: "Use $ecom-video-evaluator to prepare local evidence packages for Feishu Sheet videos, score them in-session, and write confirmed results back."
+
+policy:
+  allow_implicit_invocation: false
